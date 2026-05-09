@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LodeStar Admin Dashboard Prototype</title>
+
+  <!--
+    LodeStar single-file prototype
+    Dependency: Tailwind CSS Play CDN. This keeps the prototype deployable as one HTML file.
+  -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            void: '#080B12',
+            panel: '#101827',
+            panel2: '#131E31',
+            cyanGlow: '#22D3EE',
+            violetGlow: '#8B5CF6',
+            amberGlow: '#F59E0B',
+            successGlow: '#34D399',
+            dangerGlow: '#FB7185',
+          },
+          boxShadow: {
+            neon: '0 0 24px rgba(34,211,238,0.28)',
+            neonStrong: '0 0 40px rgba(34,211,238,0.45)',
+            violet: '0 0 32px rgba(139,92,246,0.35)',
+            success: '0 0 32px rgba(52,211,153,0.38)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at 18% 15%, rgba(34, 211, 238, 0.10), transparent 28%),
+        radial-gradient(circle at 80% 8%, rgba(139, 92, 246, 0.14), transparent 32%),
+        radial-gradient(circle at 50% 85%, rgba(245, 158, 11, 0.09), transparent 26%),
+        #080B12;
+    }
+
+    .glass {
+      background: rgba(16, 24, 39, 0.76);
+      border: 1px solid rgba(148, 163, 184, 0.17);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.33);
+      backdrop-filter: blur(18px);
+    }
+
+    .voxel-map {
+      background-color: #0c1220;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.10) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.10) 1px, transparent 1px),
+        linear-gradient(135deg, rgba(34, 211, 238, 0.06), transparent 40%),
+        radial-gradient(circle at 70% 30%, rgba(139, 92, 246, 0.12), transparent 25%);
+      background-size: 34px 34px, 34px 34px, auto, auto;
+    }
+
+    .map-tile {
+      position: absolute;
+      border: 1px solid rgba(148, 163, 184, 0.13);
+      background: rgba(15, 23, 42, 0.82);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 10px 28px rgba(0,0,0,0.23);
+      transform: rotate(0deg);
+    }
+
+    .node {
+      position: absolute;
+      z-index: 10;
+      transform: translate(-50%, -50%);
+    }
+
+    .node-core {
+      width: 18px;
+      height: 18px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255,255,255,0.35);
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.35);
+    }
+
+    .compass-node .node-core {
+      clip-path: polygon(50% 0%, 100% 100%, 50% 78%, 0% 100%);
+      background: #22D3EE;
+    }
+
+    .lodestone-node .node-core {
+      border-radius: 3px;
+      background: #8B5CF6;
+      box-shadow: 0 0 18px rgba(139, 92, 246, 0.42);
+    }
+
+    .gateway-node .node-core {
+      border-radius: 50%;
+      background: #F59E0B;
+      box-shadow: 0 0 22px rgba(245, 158, 11, 0.45);
+    }
+
+    .poi-node .node-core {
+      border-radius: 4px;
+      background: #FB7185;
+      box-shadow: 0 0 25px rgba(251, 113, 133, 0.45);
+    }
+
+    .new-poi-marker .node-core {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      background: #FB7185;
+      box-shadow: 0 0 32px rgba(251, 113, 133, 0.64);
+      font-size: 20px;
+      font-weight: 900;
+      color: white;
+    }
+
+    .pulse-ring::before,
+    .pulse-ring::after {
+      content: '';
+      position: absolute;
+      inset: -15px;
+      border: 1px solid rgba(34, 211, 238, 0.42);
+      border-radius: 999px;
+      animation: pulse 2.3s ease-out infinite;
+      opacity: 0;
+    }
+
+    .pulse-ring::after {
+      animation-delay: 0.9s;
+    }
+
+    .propagation-pulse::before,
+    .propagation-pulse::after {
+      content: '';
+      position: absolute;
+      inset: -18px;
+      border: 2px solid rgba(251, 113, 133, 0.52);
+      border-radius: 10px;
+      animation: pulse 1.4s ease-out infinite;
+      opacity: 0;
+    }
+
+    .propagation-pulse::after {
+      animation-delay: 0.55s;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.35); opacity: 0.9; }
+      100% { transform: scale(1.85); opacity: 0; }
+    }
+
+    .mesh-line {
+      stroke: rgba(34, 211, 238, 0.28);
+      stroke-width: 1.5;
+      stroke-dasharray: 5 8;
+    }
+
+    .mesh-line-active {
+      stroke: rgba(34, 211, 238, 0.75);
+      stroke-width: 2.25;
+      stroke-dasharray: 7 7;
+      animation: dash 1.8s linear infinite;
+    }
+
+    .mesh-line-poi {
+      stroke: rgba(251, 113, 133, 0.85);
+      stroke-width: 2.75;
+      stroke-dasharray: 8 6;
+      animation: dash 1.1s linear infinite;
+    }
+
+    @keyframes dash {
+      to { stroke-dashoffset: -40; }
+    }
+
+    .map-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 9;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(226, 232, 240, 0.78);
+      background: rgba(2, 6, 23, 0.56);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 999px;
+      padding: 3px 8px;
+      white-space: nowrap;
+    }
+
+    .toast-in {
+      animation: toastIn 0.25s ease-out both;
+    }
+
+    @keyframes toastIn {
+      from { transform: translateY(-8px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-in {
+      animation: modalIn 0.22s ease-out both;
+    }
+
+    @keyframes modalIn {
+      from { transform: translateY(8px) scale(0.98); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    .pixel-corner {
+      clip-path: polygon(0 8px, 8px 8px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 8px), 0 calc(100% - 8px));
+    }
+  </style>
+</head>
+<body class="min-h-screen text-slate-100 antialiased">
+  <div class="mx-auto flex min-h-screen max-w-[1500px] flex-col px-4 py-4 sm:px-6 lg:px-8">
+    <!-- Top navigation -->
+    <header class="glass mb-4 flex flex-col gap-4 rounded-2xl px-5 py-4 md:flex-row md:items-center md:justify-between">
+      <div class="flex items-center gap-4">
+        <div class="grid h-12 w-12 place-items-center rounded-xl border border-cyan-300/30 bg-cyan-300/10 shadow-neon">
+          <div class="h-6 w-6 rounded-sm border border-cyan-100/70 bg-cyan-300/80 shadow-neonStrong"></div>
+        </div>
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-[0.38em] text-cyan-200/80">LodeStar</p>
+          <h1 class="text-xl font-semibold tracking-tight text-white sm:text-2xl">Admin Simulation Dashboard</h1>
+        </div>
+      </div>
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div id="systemStateBadge" class="rounded-full border border-emerald-300/25 bg-emerald-300/10 px-4 py-2 text-sm text-emerald-200">
+          Monitoring map active
+        </div>
+        <button id="addPoiButton" class="rounded-xl border border-cyan-300/40 bg-cyan-300/15 px-5 py-2.5 text-sm font-semibold text-cyan-100 shadow-neon transition hover:bg-cyan-300/25 focus:outline-none focus:ring-2 focus:ring-cyan-300/70">
+          Add POI
+        </button>
+      </div>
+    </header>
+
+    <main class="grid flex-1 grid-cols-1 gap-4 xl:grid-cols-[310px_minmax(0,1fr)_350px]">
+      <!-- Left control rail -->
+      <aside class="glass rounded-2xl p-4">
+        <div class="mb-5 flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-[0.22em] text-slate-300">Network</h2>
+            <p class="mt-1 text-xs text-slate-400">Live festival deployment</p>
+          </div>
+          <span class="rounded-full bg-emerald-400/12 px-2.5 py-1 text-xs font-semibold text-emerald-200">Online</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-2xl border border-slate-700/70 bg-slate-950/35 p-3">
+            <p class="text-xs text-slate-400">Compasses</p>
+            <p class="mt-1 text-2xl font-semibold text-white"><span id="compassCount">36</span></p>
+            <p class="mt-1 text-xs text-cyan-200">32 active</p>
+          </div>
+          <div class="rounded-2xl border border-slate-700/70 bg-slate-950/35 p-3">
+            <p class="text-xs text-slate-400">Gateways</p>
+            <p class="mt-1 text-2xl font-semibold text-white">4</p>
+            <p class="mt-1 text-xs text-amber-200">1 weak link</p>
+          </div>
+          <div class="rounded-2xl border border-slate-700/70 bg-slate-950/35 p-3">
+            <p class="text-xs text-slate-400">Active POIs</p>
+            <p class="mt-1 text-2xl font-semibold text-white" id="activePoiCount">6</p>
+            <p class="mt-1 text-xs text-violet-200">Public layer</p>
+          </div>
+          <div class="rounded-2xl border border-slate-700/70 bg-slate-950/35 p-3">
+            <p class="text-xs text-slate-400">Stale</p>
+            <p class="mt-1 text-2xl font-semibold text-white" id="staleCount">4</p>
+            <p class="mt-1 text-xs text-rose-200">Needs retry</p>
+          </div>
+        </div>
+
+        <section class="mt-6">
+          <h3 class="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">Device groups</h3>
+          <div class="space-y-2">
+            <button class="flex w-full items-center justify-between rounded-xl border border-cyan-300/15 bg-cyan-300/10 px-3 py-2 text-left text-sm text-cyan-100">
+              <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-sm bg-cyan-300"></span> Guest Compasses</span><span>28</span>
+            </button>
+            <button class="flex w-full items-center justify-between rounded-xl border border-violet-300/15 bg-violet-300/10 px-3 py-2 text-left text-sm text-violet-100">
+              <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-sm bg-violet-300"></span> Lodestones</span><span>6</span>
+            </button>
+            <button class="flex w-full items-center justify-between rounded-xl border border-amber-300/15 bg-amber-300/10 px-3 py-2 text-left text-sm text-amber-100">
+              <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-amber-300"></span> Gateways</span><span>4</span>
+            </button>
+            <button class="flex w-full items-center justify-between rounded-xl border border-emerald-300/15 bg-emerald-300/10 px-3 py-2 text-left text-sm text-emerald-100">
+              <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-300"></span> Staff Compasses</span><span>8</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="mt-6 rounded-2xl border border-slate-700/70 bg-slate-950/30 p-4">
+          <h3 class="text-sm font-semibold text-white">Prototype actions</h3>
+          <p class="mt-2 text-sm leading-6 text-slate-400">
+            Open the POI modal, pick a simulated map location, set visibility and priority, then publish to watch propagation status.
+          </p>
+          <button id="addPoiButtonSecondary" class="mt-4 w-full rounded-xl bg-cyan-300 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-cyan-200 focus:outline-none focus:ring-2 focus:ring-cyan-100">
+            Create Temporary POI
+          </button>
+        </section>
+      </aside>
+
+      <!-- Map canvas -->
+      <section class="glass relative overflow-hidden rounded-2xl">
+        <div class="flex flex-col gap-3 border-b border-slate-700/70 px-4 py-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-[0.22em] text-slate-300">Monitoring Map</h2>
+            <p class="mt-1 text-sm text-slate-400">Top-down simulation of mesh devices, POIs, and active propagation routes.</p>
+          </div>
+          <div id="mapInstruction" class="rounded-full border border-slate-600/80 bg-slate-950/40 px-3 py-1.5 text-xs text-slate-300">
+            Map is in monitoring mode
+          </div>
+        </div>
+
+        <div id="mapCanvas" class="voxel-map relative h-[640px] cursor-default overflow-hidden rounded-b-2xl" aria-label="LodeStar simulated festival map">
+          <!-- Decorative voxel terrain blocks -->
+          <div class="map-tile" style="left:7%; top:14%; width:120px; height:82px;"></div>
+          <div class="map-tile" style="left:32%; top:8%; width:155px; height:74px;"></div>
+          <div class="map-tile" style="left:73%; top:15%; width:142px; height:90px;"></div>
+          <div class="map-tile" style="left:10%; top:70%; width:165px; height:96px;"></div>
+          <div class="map-tile" style="left:44%; top:74%; width:185px; height:74px;"></div>
+          <div class="map-tile" style="left:75%; top:66%; width:160px; height:102px;"></div>
+
+          <!-- Mesh route overlay. Coordinates use percentages to align with node positions. -->
+          <svg class="pointer-events-none absolute inset-0 z-[3] h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <line id="lineA" class="mesh-line-active" x1="18" y1="20" x2="44" y2="32"></line>
+            <line id="lineB" class="mesh-line" x1="44" y1="32" x2="73" y2="26"></line>
+            <line id="lineC" class="mesh-line" x1="44" y1="32" x2="51" y2="59"></line>
+            <line id="lineD" class="mesh-line" x1="51" y1="59" x2="80" y2="68"></line>
+            <line id="lineE" class="mesh-line" x1="18" y1="20" x2="25" y2="76"></line>
+            <line id="lineF" class="mesh-line" x1="25" y1="76" x2="51" y2="59"></line>
+            <line id="poiLine1" class="mesh-line-poi hidden" x1="0" y1="0" x2="18" y2="20"></line>
+            <line id="poiLine2" class="mesh-line-poi hidden" x1="0" y1="0" x2="44" y2="32"></line>
+            <line id="poiLine3" class="mesh-line-poi hidden" x1="0" y1="0" x2="73" y2="26"></line>
+            <line id="poiLine4" class="mesh-line-poi hidden" x1="0" y1="0" x2="80" y2="68"></line>
+          </svg>
+
+          <!-- Permanent labels -->
+          <div class="map-label" style="left:21%; top:18%;">Main Stage</div>
+          <div class="map-label" style="left:70%; top:23%;">River Stage</div>
+          <div class="map-label" style="left:78%; top:61%;">Ferris Wheel</div>
+          <div class="map-label" style="left:27%; top:83%;">North Exit</div>
+          <div class="map-label" style="left:50%; top:50%;">Merch Plaza</div>
+          <div class="map-label" style="left:59%; top:78%;">Food Court</div>
+
+          <!-- Built-in POI anchors -->
+          <div class="node lodestone-node" style="left:21%; top:24%;" title="Main Stage Lodestone"><div class="node-core"></div></div>
+          <div class="node lodestone-node" style="left:72%; top:29%;" title="River Stage Lodestone"><div class="node-core"></div></div>
+          <div class="node lodestone-node" style="left:50%; top:56%;" title="Merch Lodestone"><div class="node-core"></div></div>
+          <div class="node lodestone-node" style="left:30%; top:77%;" title="Exit Lodestone"><div class="node-core"></div></div>
+
+          <!-- Gateways -->
+          <div class="node gateway-node pulse-ring" style="left:18%; top:20%;" title="Gateway A"><div class="node-core"></div></div>
+          <div class="node gateway-node pulse-ring" style="left:44%; top:32%;" title="Gateway B"><div class="node-core"></div></div>
+          <div class="node gateway-node pulse-ring" style="left:73%; top:26%;" title="Gateway C"><div class="node-core"></div></div>
+          <div class="node gateway-node pulse-ring" style="left:80%; top:68%;" title="Gateway D"><div class="node-core"></div></div>
+          <div class="node gateway-node pulse-ring" style="left:51%; top:59%;" title="Gateway E"><div class="node-core"></div></div>
+          <div class="node gateway-node pulse-ring" style="left:25%; top:76%;" title="Gateway F"><div class="node-core"></div></div>
+
+          <!-- Sample active Compasses -->
+          <div class="node compass-node" style="left:14%; top:39%;" title="Compass 014"><div class="node-core"></div></div>
+          <div class="node compass-node" style="left:27%; top:42%;" title="Compass 021"><div class="node-core"></div></div>
+          <div class="node compass-node" style="left:37%; top:22%;" title="Compass 008"><div class="node-core"></div></div>
+          <div class="node compass-node" style="left:58%; top:38%;" title="Compass 026"><div class="node-core"></div></div>
+          <div class="node compass-node" style="left:67%; top:48%;" title="Compass 031"><div class="node-core"></div></div>
+          <div class="node compass-node" style="left:81%; top:42%;" title="Compass 011"><div class="node-core"></div></div>
+          <div class="node compass-node" style="left:59%; top:69%;" title="Compass 005"><div class="node-core"></div></div>
+          <div class="node compass-node" style="left:42%; top:68%;" title="Compass 019"><div class="node-core"></div></div>
+          <div class="node compass-node" style="left:17%; top:83%;" title="Compass 027"><div class="node-core"></div></div>
+
+          <!-- A live preview marker appears here when the admin picks a location. -->
+          <div id="pendingMarker" class="node new-poi-marker hidden opacity-70" style="left:50%; top:50%;" title="Pending POI">
+            <div class="node-core">+</div>
+            <div class="absolute left-1/2 top-9 -translate-x-1/2 whitespace-nowrap rounded-full border border-rose-300/30 bg-rose-500/10 px-3 py-1 text-xs text-rose-100">Pending POI</div>
+          </div>
+
+          <!-- Published POI marker is injected by JavaScript. -->
+
+          <div id="mapPickerBanner" class="pointer-events-none absolute left-1/2 top-5 z-30 hidden -translate-x-1/2 rounded-2xl border border-cyan-300/40 bg-cyan-300/12 px-4 py-2 text-sm font-medium text-cyan-100 shadow-neon">
+            Click a location on the map to place the temporary POI
+          </div>
+        </div>
+      </section>
+
+      <!-- Right analytics rail -->
+      <aside class="glass rounded-2xl p-4">
+        <div class="mb-5 flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-[0.22em] text-slate-300">Propagation</h2>
+            <p class="mt-1 text-xs text-slate-400">POI delivery state</p>
+          </div>
+          <span id="propagationChip" class="rounded-full border border-slate-600/80 bg-slate-950/40 px-3 py-1 text-xs text-slate-300">Idle</span>
+        </div>
+
+        <section id="propagationPanel" class="rounded-2xl border border-slate-700/70 bg-slate-950/35 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h3 class="font-semibold text-white" id="propagationTitle">No active publish</h3>
+              <p class="mt-1 text-sm text-slate-400" id="propagationSubtitle">Create a temporary POI to simulate network delivery.</p>
+            </div>
+            <div id="propagationIcon" class="grid h-10 w-10 place-items-center rounded-xl border border-slate-600/70 bg-slate-900 text-slate-400">--</div>
+          </div>
+
+          <div class="mt-5">
+            <div class="mb-2 flex items-center justify-between text-xs text-slate-400">
+              <span>Delivery progress</span>
+              <span id="progressPercent">0%</span>
+            </div>
+            <div class="h-3 overflow-hidden rounded-full bg-slate-800">
+              <div id="progressBar" class="h-full w-0 rounded-full bg-gradient-to-r from-cyan-300 via-violet-400 to-rose-400 transition-[width] duration-200 ease-linear"></div>
+            </div>
+          </div>
+
+          <div class="mt-5 grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-xl border border-slate-700/70 bg-slate-900/60 p-2">
+              <p class="text-lg font-semibold text-white" id="ackCount">0</p>
+              <p class="text-[11px] text-slate-400">Ack</p>
+            </div>
+            <div class="rounded-xl border border-slate-700/70 bg-slate-900/60 p-2">
+              <p class="text-lg font-semibold text-white" id="pendingCount">0</p>
+              <p class="text-[11px] text-slate-400">Pending</p>
+            </div>
+            <div class="rounded-xl border border-slate-700/70 bg-slate-900/60 p-2">
+              <p class="text-lg font-semibold text-white" id="scopeCount">0</p>
+              <p class="text-[11px] text-slate-400">Scope</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="mt-4 rounded-2xl border border-slate-700/70 bg-slate-950/35 p-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-white">Active POIs</h3>
+            <span class="text-xs text-slate-500">Public layer</span>
+          </div>
+          <ul id="poiList" class="mt-3 space-y-2 text-sm">
+            <li class="flex items-center justify-between rounded-xl border border-violet-300/15 bg-violet-300/8 px-3 py-2"><span>Main Stage</span><span class="text-xs text-violet-200">Public</span></li>
+            <li class="flex items-center justify-between rounded-xl border border-violet-300/15 bg-violet-300/8 px-3 py-2"><span>River Stage</span><span class="text-xs text-violet-200">Public</span></li>
+            <li class="flex items-center justify-between rounded-xl border border-violet-300/15 bg-violet-300/8 px-3 py-2"><span>Merch Plaza</span><span class="text-xs text-violet-200">Public</span></li>
+            <li class="flex items-center justify-between rounded-xl border border-violet-300/15 bg-violet-300/8 px-3 py-2"><span>North Exit</span><span class="text-xs text-violet-200">Public</span></li>
+          </ul>
+        </section>
+
+        <section class="mt-4 rounded-2xl border border-slate-700/70 bg-slate-950/35 p-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-white">Event log</h3>
+            <button id="clearLogButton" class="text-xs text-slate-400 hover:text-slate-200">Clear</button>
+          </div>
+          <div id="eventLog" class="mt-3 max-h-56 space-y-2 overflow-y-auto pr-1 text-sm">
+            <div class="rounded-xl border border-slate-700/70 bg-slate-900/50 px-3 py-2 text-slate-300"><span class="text-cyan-200">09:42</span> Mesh topology refreshed.</div>
+            <div class="rounded-xl border border-slate-700/70 bg-slate-900/50 px-3 py-2 text-slate-300"><span class="text-cyan-200">09:43</span> Gateway D reported weak link.</div>
+            <div class="rounded-xl border border-slate-700/70 bg-slate-900/50 px-3 py-2 text-slate-300"><span class="text-cyan-200">09:45</span> Monitoring state active.</div>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Non-blocking modal layer: the panel is clickable, while the map remains clickable for location picking. -->
+  <div id="poiModalLayer" class="pointer-events-none fixed inset-0 z-50 hidden p-4 sm:p-6" aria-hidden="true">
+    <div class="pointer-events-none absolute inset-0 bg-slate-950/25"></div>
+    <div class="pointer-events-auto ml-auto flex h-full w-full max-w-xl items-center">
+      <section id="poiModal" class="modal-in glass pixel-corner w-full rounded-3xl p-5" role="dialog" aria-modal="true" aria-labelledby="poiModalTitle">
+        <div class="mb-5 flex items-start justify-between gap-4">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.34em] text-cyan-200/80">Temporary Target</p>
+            <h2 id="poiModalTitle" class="mt-1 text-2xl font-semibold tracking-tight text-white">Create Temporary POI</h2>
+            <p class="mt-2 text-sm leading-6 text-slate-400">Define the target, pick a simulated map location, set the scope, then publish to the mesh.</p>
+          </div>
+          <button id="closeModalButton" class="rounded-xl border border-slate-600/70 bg-slate-900/60 px-3 py-2 text-sm text-slate-300 transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-300/70" aria-label="Close modal">
+            Esc
+          </button>
+        </div>
+
+        <form id="poiForm" class="space-y-4">
+          <div class="grid gap-4 md:grid-cols-2">
+            <label class="block">
+              <span class="mb-1 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">POI Type</span>
+              <input id="poiTypeInput" type="text" value="Medical Tent" class="w-full rounded-xl border border-slate-600/80 bg-slate-950/55 px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/20" placeholder="e.g. Medical Tent" required />
+            </label>
+
+            <label class="block">
+              <span class="mb-1 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Priority</span>
+              <select id="prioritySelect" class="w-full rounded-xl border border-slate-600/80 bg-slate-950/55 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/20">
+                <option value="Safety">Safety</option>
+                <option value="High">High</option>
+                <option value="Normal">Normal</option>
+                <option value="Low">Low</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="rounded-2xl border border-slate-700/80 bg-slate-950/45 p-4">
+            <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+              <label class="block flex-1">
+                <span class="mb-1 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Location</span>
+                <input id="locationInput" type="text" value="No map location selected" readonly class="w-full rounded-xl border border-slate-600/80 bg-slate-950/55 px-3 py-2.5 text-sm text-slate-300 outline-none" />
+              </label>
+              <button id="pickLocationButton" type="button" class="rounded-xl border border-cyan-300/40 bg-cyan-300/12 px-4 py-2.5 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-300/22 focus:outline-none focus:ring-2 focus:ring-cyan-300/70">
+                Pick Location on Map
+              </button>
+            </div>
+            <p id="locationHelp" class="mt-2 text-xs text-slate-500">Click the button, then click anywhere on the map canvas behind this panel.</p>
+          </div>
+
+          <label class="block">
+            <span class="mb-1 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Visibility Scope</span>
+            <select id="visibilitySelect" class="w-full rounded-xl border border-slate-600/80 bg-slate-950/55 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/20">
+              <option value="All Compasses">All Compasses</option>
+              <option value="Staff Only">Staff Only</option>
+            </select>
+          </label>
+
+          <div class="rounded-2xl border border-amber-300/20 bg-amber-300/8 p-4 text-sm leading-6 text-amber-100">
+            <strong class="font-semibold text-amber-200">Permission check:</strong>
+            Public POIs are added to the target cycle of every permitted Compass. Staff-only POIs are hidden from guest devices.
+          </div>
+
+          <div class="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+            <button id="cancelModalButton" type="button" class="rounded-xl border border-slate-600/80 bg-slate-900/70 px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400">
+              Cancel
+            </button>
+            <button id="publishButton" type="submit" class="rounded-xl bg-rose-300 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-rose-400/20 transition hover:bg-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-100">
+              Publish POI
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  <!-- Toast / success banner -->
+  <div id="toast" class="toast-in fixed left-1/2 top-5 z-[60] hidden -translate-x-1/2 rounded-2xl border border-emerald-300/35 bg-emerald-400/12 px-5 py-3 text-sm font-semibold text-emerald-100 shadow-success backdrop-blur-xl">
+    Publish Success: Medical Tent POI is live.
+  </div>
+
+  <script>
+    /*
+      LodeStar Admin Dashboard Prototype
+      Core state machine:
+      1. Monitoring Map state is active at load.
+      2. Add POI opens a non-blocking modal.
+      3. Pick Location enters map-picking mode.
+      4. Publish triggers a five-second propagation simulation.
+      5. On completion, success state appears and a new POI marker is added to the map.
+    */
+
+    const els = {
+      addPoiButton: document.getElementById('addPoiButton'),
+      addPoiButtonSecondary: document.getElementById('addPoiButtonSecondary'),
+      poiModalLayer: document.getElementById('poiModalLayer'),
+      closeModalButton: document.getElementById('closeModalButton'),
+      cancelModalButton: document.getElementById('cancelModalButton'),
+      poiForm: document.getElementById('poiForm'),
+      poiTypeInput: document.getElementById('poiTypeInput'),
+      prioritySelect: document.getElementById('prioritySelect'),
+      visibilitySelect: document.getElementById('visibilitySelect'),
+      pickLocationButton: document.getElementById('pickLocationButton'),
+      locationInput: document.getElementById('locationInput'),
+      locationHelp: document.getElementById('locationHelp'),
+      mapCanvas: document.getElementById('mapCanvas'),
+      mapInstruction: document.getElementById('mapInstruction'),
+      mapPickerBanner: document.getElementById('mapPickerBanner'),
+      pendingMarker: document.getElementById('pendingMarker'),
+      propagationChip: document.getElementById('propagationChip'),
+      propagationTitle: document.getElementById('propagationTitle'),
+      propagationSubtitle: document.getElementById('propagationSubtitle'),
+      propagationIcon: document.getElementById('propagationIcon'),
+      progressBar: document.getElementById('progressBar'),
+      progressPercent: document.getElementById('progressPercent'),
+      ackCount: document.getElementById('ackCount'),
+      pendingCount: document.getElementById('pendingCount'),
+      scopeCount: document.getElementById('scopeCount'),
+      activePoiCount: document.getElementById('activePoiCount'),
+      staleCount: document.getElementById('staleCount'),
+      poiList: document.getElementById('poiList'),
+      eventLog: document.getElementById('eventLog'),
+      clearLogButton: document.getElementById('clearLogButton'),
+      toast: document.getElementById('toast'),
+      systemStateBadge: document.getElementById('systemStateBadge'),
+      poiLines: [
+        document.getElementById('poiLine1'),
+        document.getElementById('poiLine2'),
+        document.getElementById('poiLine3'),
+        document.getElementById('poiLine4')
+      ]
+    };
+
+    const state = {
+      isModalOpen: false,
+      isPickingLocation: false,
+      selectedLocation: null,
+      activePoiCount: 6,
+      publishTimer: null,
+      lastPublishedPoiId: null
+    };
+
+    const gateways = [
+      { x: 18, y: 20 },
+      { x: 44, y: 32 },
+      { x: 73, y: 26 },
+      { x: 80, y: 68 }
+    ];
+
+    function openModal() {
+      state.isModalOpen = true;
+      els.poiModalLayer.classList.remove('hidden');
+      els.poiModalLayer.setAttribute('aria-hidden', 'false');
+      els.systemStateBadge.textContent = 'Creating temporary POI';
+      els.systemStateBadge.className = 'rounded-full border border-cyan-300/30 bg-cyan-300/10 px-4 py-2 text-sm text-cyan-100';
+      addLog('Admin opened Create Temporary POI modal.', 'cyan');
+      setTimeout(() => els.poiTypeInput.focus(), 40);
+    }
+
+    function closeModal() {
+      state.isModalOpen = false;
+      state.isPickingLocation = false;
+      els.poiModalLayer.classList.add('hidden');
+      els.poiModalLayer.setAttribute('aria-hidden', 'true');
+      setMapPickingMode(false);
+      els.systemStateBadge.textContent = 'Monitoring map active';
+      els.systemStateBadge.className = 'rounded-full border border-emerald-300/25 bg-emerald-300/10 px-4 py-2 text-sm text-emerald-200';
+    }
+
+    function setMapPickingMode(isActive) {
+      state.isPickingLocation = isActive;
+      els.mapCanvas.classList.toggle('cursor-crosshair', isActive);
+      els.mapCanvas.classList.toggle('cursor-default', !isActive);
+      els.mapPickerBanner.classList.toggle('hidden', !isActive);
+
+      if (isActive) {
+        els.mapInstruction.textContent = 'Click the map to place the POI';
+        els.mapInstruction.className = 'rounded-full border border-cyan-300/40 bg-cyan-300/12 px-3 py-1.5 text-xs text-cyan-100 shadow-neon';
+        els.locationHelp.textContent = 'Map-picking mode is active. Click a point on the map canvas.';
+        els.locationHelp.className = 'mt-2 text-xs text-cyan-200';
+      } else {
+        els.mapInstruction.textContent = 'Map is in monitoring mode';
+        els.mapInstruction.className = 'rounded-full border border-slate-600/80 bg-slate-950/40 px-3 py-1.5 text-xs text-slate-300';
+        els.locationHelp.textContent = 'Click the button, then click anywhere on the map canvas behind this panel.';
+        els.locationHelp.className = 'mt-2 text-xs text-slate-500';
+      }
+    }
+
+    function handleMapClick(event) {
+      if (!state.isPickingLocation) return;
+
+      const rect = els.mapCanvas.getBoundingClientRect();
+      const x = ((event.clientX - rect.left) / rect.width) * 100;
+      const y = ((event.clientY - rect.top) / rect.height) * 100;
+      const safeX = Math.max(3, Math.min(97, x));
+      const safeY = Math.max(5, Math.min(95, y));
+
+      state.selectedLocation = { x: safeX, y: safeY };
+      els.locationInput.value = `Map point selected: ${safeX.toFixed(1)}%, ${safeY.toFixed(1)}%`;
+      els.pendingMarker.style.left = `${safeX}%`;
+      els.pendingMarker.style.top = `${safeY}%`;
+      els.pendingMarker.classList.remove('hidden');
+      setMapPickingMode(false);
+      positionPoiLines(safeX, safeY);
+      addLog(`Temporary POI location staged at ${safeX.toFixed(1)}%, ${safeY.toFixed(1)}%.`, 'cyan');
+    }
+
+    function positionPoiLines(x, y) {
+      els.poiLines.forEach((line, index) => {
+        line.setAttribute('x1', x);
+        line.setAttribute('y1', y);
+        line.setAttribute('x2', gateways[index].x);
+        line.setAttribute('y2', gateways[index].y);
+      });
+    }
+
+    function resetFormForNextPoi() {
+      state.selectedLocation = null;
+      els.locationInput.value = 'No map location selected';
+      els.pendingMarker.classList.add('hidden');
+      els.poiTypeInput.value = 'Medical Tent';
+      els.prioritySelect.value = 'Safety';
+      els.visibilitySelect.value = 'All Compasses';
+      els.poiLines.forEach(line => line.classList.add('hidden'));
+    }
+
+    function startPropagationSimulation(poi) {
+      closeModal();
+
+      const totalDevices = poi.visibility === 'All Compasses' ? 36 : 8;
+      const duration = 5000;
+      const start = performance.now();
+
+      els.propagationChip.textContent = 'Publishing';
+      els.propagationChip.className = 'rounded-full border border-rose-300/30 bg-rose-300/10 px-3 py-1 text-xs text-rose-100';
+      els.propagationTitle.textContent = `Publishing ${poi.type}`;
+      els.propagationSubtitle.textContent = `${poi.visibility} | ${poi.priority} priority | Mesh propagation in progress.`;
+      els.propagationIcon.textContent = '+';
+      els.propagationIcon.className = 'grid h-10 w-10 place-items-center rounded-xl border border-rose-300/30 bg-rose-300/12 text-rose-100 shadow-lg shadow-rose-400/20';
+      els.scopeCount.textContent = totalDevices;
+      els.ackCount.textContent = '0';
+      els.pendingCount.textContent = totalDevices;
+      els.progressBar.style.width = '0%';
+      els.progressPercent.textContent = '0%';
+      els.systemStateBadge.textContent = 'Propagating POI to mesh';
+      els.systemStateBadge.className = 'rounded-full border border-rose-300/30 bg-rose-300/10 px-4 py-2 text-sm text-rose-100';
+
+      positionPoiLines(poi.location.x, poi.location.y);
+      els.poiLines.forEach(line => line.classList.remove('hidden'));
+      els.pendingMarker.style.left = `${poi.location.x}%`;
+      els.pendingMarker.style.top = `${poi.location.y}%`;
+      els.pendingMarker.classList.remove('hidden');
+      els.pendingMarker.classList.add('propagation-pulse');
+
+      addLog(`Publishing ${poi.type} to ${poi.visibility}.`, 'rose');
+
+      if (state.publishTimer) cancelAnimationFrame(state.publishTimer);
+
+      function tick(now) {
+        const elapsed = now - start;
+        const progress = Math.min(100, (elapsed / duration) * 100);
+        const acknowledged = Math.min(totalDevices, Math.floor((progress / 100) * totalDevices));
+        const pending = totalDevices - acknowledged;
+
+        els.progressBar.style.width = `${progress}%`;
+        els.progressPercent.textContent = `${Math.round(progress)}%`;
+        els.ackCount.textContent = acknowledged;
+        els.pendingCount.textContent = pending;
+
+        if (progress < 100) {
+          state.publishTimer = requestAnimationFrame(tick);
+        } else {
+          completePropagation(poi, totalDevices);
+        }
+      }
+
+      state.publishTimer = requestAnimationFrame(tick);
+    }
+
+    function completePropagation(poi, totalDevices) {
+      els.propagationChip.textContent = 'Success';
+      els.propagationChip.className = 'rounded-full border border-emerald-300/35 bg-emerald-300/12 px-3 py-1 text-xs text-emerald-100';
+      els.propagationTitle.textContent = 'Publish Success';
+      els.propagationSubtitle.textContent = `${poi.type} is now available to ${poi.visibility}. ${totalDevices} devices acknowledged.`;
+      els.propagationIcon.textContent = 'OK';
+      els.propagationIcon.className = 'grid h-10 w-10 place-items-center rounded-xl border border-emerald-300/35 bg-emerald-300/12 text-xs font-bold text-emerald-100 shadow-success';
+      els.progressBar.style.width = '100%';
+      els.progressPercent.textContent = '100%';
+      els.ackCount.textContent = totalDevices;
+      els.pendingCount.textContent = '0';
+      els.scopeCount.textContent = totalDevices;
+      els.systemStateBadge.textContent = 'Publish success';
+      els.systemStateBadge.className = 'rounded-full border border-emerald-300/30 bg-emerald-300/10 px-4 py-2 text-sm text-emerald-100';
+
+      els.pendingMarker.classList.add('hidden');
+      els.pendingMarker.classList.remove('propagation-pulse');
+      createPublishedPoiMarker(poi);
+      appendPoiListItem(poi);
+      showToast(`Publish Success: ${poi.type} POI is live.`);
+      addLog(`${poi.type} published successfully. ${totalDevices}/${totalDevices} devices acknowledged.`, 'emerald');
+
+      state.activePoiCount += 1;
+      els.activePoiCount.textContent = state.activePoiCount;
+      els.staleCount.textContent = '2';
+    }
+
+    function createPublishedPoiMarker(poi) {
+      if (state.lastPublishedPoiId) {
+        const old = document.getElementById(state.lastPublishedPoiId);
+        if (old) old.remove();
+      }
+
+      const id = `published-poi-${Date.now()}`;
+      state.lastPublishedPoiId = id;
+
+      const marker = document.createElement('div');
+      marker.id = id;
+      marker.className = 'node new-poi-marker propagation-pulse';
+      marker.style.left = `${poi.location.x}%`;
+      marker.style.top = `${poi.location.y}%`;
+      marker.title = poi.type;
+
+      marker.innerHTML = `
+        <div class="node-core">+</div>
+        <div class="absolute left-1/2 top-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-rose-300/40 bg-rose-500/14 px-3 py-1 text-xs font-semibold text-rose-100 shadow-lg shadow-rose-400/20">
+          ${escapeHtml(poi.type)}
+        </div>
+      `;
+
+      els.mapCanvas.appendChild(marker);
+    }
+
+    function appendPoiListItem(poi) {
+      const item = document.createElement('li');
+      item.className = 'flex items-center justify-between rounded-xl border border-rose-300/25 bg-rose-300/10 px-3 py-2 text-rose-50';
+      item.innerHTML = `<span>${escapeHtml(poi.type)}</span><span class="text-xs text-rose-200">${escapeHtml(poi.visibility)}</span>`;
+      els.poiList.prepend(item);
+    }
+
+    function showToast(message) {
+      els.toast.textContent = message;
+      els.toast.classList.remove('hidden');
+      clearTimeout(els.toast._timer);
+      els.toast._timer = setTimeout(() => els.toast.classList.add('hidden'), 3600);
+    }
+
+    function addLog(message, color = 'slate') {
+      const now = new Date();
+      const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const colorClass = {
+        cyan: 'text-cyan-200',
+        rose: 'text-rose-200',
+        emerald: 'text-emerald-200',
+        amber: 'text-amber-200',
+        slate: 'text-slate-300'
+      }[color] || 'text-slate-300';
+
+      const entry = document.createElement('div');
+      entry.className = 'rounded-xl border border-slate-700/70 bg-slate-900/50 px-3 py-2 text-slate-300';
+      entry.innerHTML = `<span class="${colorClass}">${time}</span> ${escapeHtml(message)}`;
+      els.eventLog.prepend(entry);
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function handlePublish(event) {
+      event.preventDefault();
+
+      if (!state.selectedLocation) {
+        els.locationHelp.textContent = 'A location is required. Click Pick Location on Map, then click the map.';
+        els.locationHelp.className = 'mt-2 text-xs font-semibold text-rose-200';
+        els.locationInput.classList.add('border-rose-300', 'ring-2', 'ring-rose-300/20');
+        setTimeout(() => els.locationInput.classList.remove('border-rose-300', 'ring-2', 'ring-rose-300/20'), 1200);
+        addLog('Publish blocked: no map location selected.', 'amber');
+        return;
+      }
+
+      const poi = {
+        type: els.poiTypeInput.value.trim() || 'Temporary POI',
+        priority: els.prioritySelect.value,
+        visibility: els.visibilitySelect.value,
+        location: { ...state.selectedLocation }
+      };
+
+      resetFormForNextPoi();
+      startPropagationSimulation(poi);
+    }
+
+    els.addPoiButton.addEventListener('click', openModal);
+    els.addPoiButtonSecondary.addEventListener('click', openModal);
+    els.closeModalButton.addEventListener('click', closeModal);
+    els.cancelModalButton.addEventListener('click', closeModal);
+    els.pickLocationButton.addEventListener('click', () => {
+      setMapPickingMode(true);
+      addLog('Map-picking mode enabled for temporary POI.', 'cyan');
+    });
+    els.mapCanvas.addEventListener('click', handleMapClick);
+    els.poiForm.addEventListener('submit', handlePublish);
+    els.clearLogButton.addEventListener('click', () => {
+      els.eventLog.innerHTML = '';
+      addLog('Event log cleared.', 'slate');
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && state.isModalOpen) closeModal();
+    });
+  </script>
+</body>
+</html>
